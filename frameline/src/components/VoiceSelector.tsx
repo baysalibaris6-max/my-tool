@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Loader2, Play, Volume2 } from 'lucide-react';
 import { VOICE_PROFILES } from '../lib/presets';
+import { apiFetch } from '../lib/apiKey';
 import type { VoiceId } from '../types/video';
 
 interface VoiceSelectorProps {
@@ -41,9 +42,8 @@ export const VoiceSelector: React.FC<VoiceSelectorProps> = ({
       let base64 = sampleCacheRef.current.get(profile.id);
       if (!base64) {
         setLoadingVoice(profile.id);
-        const res = await fetch('/api/voiceover', {
+        const res = await apiFetch('/api/voiceover', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             text: profile.sampleLine,
             voiceName: profile.id,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Check, Download, Loader2, Mic, RefreshCw, Sparkles } from 'lucide-react';
 import { VOICE_PROFILES } from '../lib/presets';
+import { apiFetch } from '../lib/apiKey';
 import type { VoiceId } from '../types/video';
 import { VoiceSelector } from './VoiceSelector';
 
@@ -56,9 +57,8 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
     setIsGeneratingAudio(true);
 
     try {
-      const res = await fetch('/api/voiceover', {
+      const res = await apiFetch('/api/voiceover', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: voiceText.trim(),
           voiceName: autoDetect ? 'auto' : selectedVoice,

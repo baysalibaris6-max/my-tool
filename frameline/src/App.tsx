@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   Film,
+  KeyRound,
   Loader2,
   Mic,
   Monitor,
@@ -15,6 +16,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { SceneStrip } from './components/SceneStrip';
+import { SettingsModal } from './components/SettingsModal';
 import { VideoPlayer } from './components/VideoPlayer';
 import { VoiceoverStudio } from './components/VoiceoverStudio';
 import { analyzeWavSpeechBounds, decodeWavBase64, syncScenesToOneMinute } from './lib/audioSync';
@@ -24,6 +26,7 @@ import {
   VISUAL_STYLES,
   VOICE_PROFILES,
 } from './lib/presets';
+import { apiFetch, getStoredApiKey } from './lib/apiKey';
 import { exportProjectVideo } from './lib/videoExporter';
 import type {
   AspectRatio,
@@ -69,6 +72,8 @@ async function mapWithConcurrency<T, R>(
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<StudioTab>('clip');
+  const [showSettings, setShowSettings] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(() => Boolean(getStoredApiKey()));
 
   const [script, setScript] = useState(SAMPLE_SCRIPTS[0].script);
   const [artDirection, setArtDirection] = useState('');
@@ -125,9 +130,8 @@ export default function App() {
     setErrorMsg(null);
     setIsDrafting(true);
     try {
-      const res = await fetch('/api/script/draft', {
+      const res = await apiFetch('/api/script/draft', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
           topic: topicInput,
@@ -160,9 +164,8 @@ export default function App() {
     audioTrimStart: number;
     audioTrimEnd: number;
   }> => {
-    const res = await fetch('/api/voiceover', {
+    const res = await apiFetch('/api/voiceover', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         text,
         voiceName,
@@ -202,9 +205,8 @@ export default function App() {
       // Fully Automatic Topic-to-Video: if user typed only a short topic (< 22 words), write the 1-min anime lore script first
       if (inputWords < 22) {
         setGenStatus('Writing 1-minute anime lore script...');
-        const draftRes = await fetch('/api/script/draft', {
+        const draftRes = await apiFetch('/api/script/draft', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             mode: 'draft',
             topic: activeScript,
@@ -219,9 +221,8 @@ export default function App() {
       }
 
       setGenStatus('Analyzing story emotions, scenes & direction...');
-      const sbRes = await fetch('/api/storyboard', {
+      const sbRes = await apiFetch('/api/storyboard', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           script: activeScript,
           artDirection,
@@ -544,7 +545,24 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setHasApiKey(Boolean(getStoredApiKey()));
+                setShowSettings(true);
+              }}
+              aria-label="Settings"
+              title="API key settings"
+              className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                hasApiKey
+                  ? 'border-zinc-800 bg-transparent text-zinc-400 hover:text-zinc-100'
+                  : 'border-amber-500/60 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+              }`}
+            >
+              <KeyRound className="w-4 h-4" />
+              <span className="hidden sm:inline">{hasApiKey ? 'Settings' : 'Add API Key'}</span>
+            </button>
             {project ? (
               <button
                 type="button"
@@ -1080,6 +1098,14 @@ export default function App() {
           )}
         </div>
       </main>
+
+      <SettingsModal
+        open={showSettings}
+        onClose={() => {
+          setShowSettings(false);
+          setHasApiKey(Boolean(getStoredApiKey()));
+        }}
+      />
     </div>
   );
 }

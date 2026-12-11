@@ -101,18 +101,22 @@ function isNonRetryableAuthError(err: unknown): boolean {
 }
 
 async function generateTextWithFallback(
-  params: Omit<Parameters<typeof ai.models.generateContent>[0], 'model'>,
+  params: {
+    ai?: GoogleGenAI;
+  } & Omit<Parameters<typeof ai.models.generateContent>[0], 'model'>,
 ) {
+  const client = params.ai ?? ai;
   const models = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
   let lastError: unknown;
 
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        return await ai.models.generateContent({
-          ...params,
+        const { ai: _omitAi, ...rest } = params;
+        return await client.models.generateContent({
+          ...rest,
           model,
-        });
+        } as Parameters<typeof client.models.generateContent>[0]);
       } catch (err) {
         lastError = err;
         if (isNonRetryableAuthError(err)) throw err;
@@ -129,6 +133,7 @@ async function generateTextWithFallback(
 }
 
 async function generateSpeechWithLiveFallback(
+  client: GoogleGenAI,
   text: string,
   voiceName: string,
   voiceStyle: string,
@@ -137,7 +142,7 @@ async function generateSpeechWithLiveFallback(
   let finished = false;
   let sessionError: Error | null = null;
 
-  const session = await v1betaAi.live.connect({
+  const session = await client.live.connect({
     model: 'gemini-4-live',
     config: {
       responseModalities: [Modality.AUDIO],
@@ -204,6 +209,7 @@ async function generateSpeechWithLiveFallback(
 }
 
 async function generateVoiceoverResilient(
+  client: GoogleGenAI,
   text: string,
   voiceName: string,
   voiceStyle: string,
@@ -213,7 +219,7 @@ async function generateVoiceoverResilient(
 
   for (const model of ttsModels) {
     try {
-      const response = await v1betaAi.models.generateContent({
+      const response = await client.models.generateContent({
         model,
         contents: [
           {
@@ -255,7 +261,7 @@ async function generateVoiceoverResilient(
 
   // Fallback to native-audio Live model when dedicated TTS daily free-tier quota is reached
   try {
-    return await generateSpeechWithLiveFallback(text, voiceName, voiceStyle);
+    return await generateSpeechWithLiveFallback(client, text, voiceName, voiceStyle);
   } catch (liveErr) {
     throw liveErr || lastError;
   }
@@ -308,12 +314,48 @@ function normalizeHex(raw: string | undefined, fallback: string): string {
   return fallback;
 }
 
+function createKeyedAi(req: { headers?: Record<string, unknown> }): GoogleGenAI {
+  const headerKey = req.headers?.['x-gemini-api-key'];
+  const key = typeof headerKey === 'string' ? headerKey.trim() : '';
+  if (key) {
+    return new GoogleGenAI({ apiKey: key, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+  }
+  return ai;
+}
+
+function createKeyedV1betaAi(req: { headers?: Record<string, unknown> }): GoogleGenAI {
+  const headerKey = req.headers?.['x-gemini-api-key'];
+  const key = typeof headerKey === 'string' ? headerKey.trim() : '';
+  if (key) {
+    return new GoogleGenAI({
+      apiKey: key,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return v1betaAi;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.post('/api/verify-key', async (req, res) => {
+    try {
+      const client = createKeyedAi(req);
+      await client.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: 'Reply with the single word: ok',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      const { status, message } = getApiErrorPayload(err);
+      res.status(status).json({ error: message });
+    }
   });
 
   // 1. Draft a 1-minute anime documentary/lore script OR extract pure story elements to fit 1 minute
@@ -337,6 +379,7 @@ Structure it cleanly:
 Output ONLY the clean spoken narration words (no scene numbers, no speaker tags, no stage directions, no markdown).`;
 
       const response = await generateTextWithFallback({
+        ai: createKeyedAi(req),
         contents: prompt,
         config: {
           systemInstruction:
@@ -550,7 +593,10 @@ function buildSceneVoiceDirection(opts: {
   return `Maintain the exact same narrator identity with natural human-like phrasing and no robotic exaggeration. ${transitionNote}${base} Use ${opts.energy} vocal energy and ${paceLabel}.${modelNote}`.trim();
 }
 
-async function analyzeStandaloneVoiceDirection(text: string): Promise<{
+async function analyzeStandaloneVoiceDirection(
+  text: string,
+  client: GoogleGenAI,
+): Promise<{
   voiceName: string;
   emotion: VoicePersonalityType;
   voiceStyle: string;
@@ -558,6 +604,7 @@ async function analyzeStandaloneVoiceDirection(text: string): Promise<{
 }> {
   try {
     const res = await generateTextWithFallback({
+      ai: client,
       contents: `Analyze this narration text and determine the optimal single narrator voice and emotional arc.
 Categories:
 - "happy": energetic, enthusiastic, faster pace, playful delivery
@@ -731,6 +778,7 @@ function pickNarrativeEnvFallback(
         );
 
       const response = await generateTextWithFallback({
+        ai: createKeyedAi(req),
         contents: `You are a fully automatic AI anime video director. Convert this input (${inputWordCount} words) into 6 to 7 distinct, dynamically directed scenes for a 60-second vertical anime lore video.
 
 STORY EXTRACTION RULES:
@@ -1136,7 +1184,7 @@ ${script.trim()}
       let detectedStyleSummary = '';
 
       if (autoDetect || !selectedVoice || voiceName === 'auto' || !resolvedStyle) {
-        const analysis = await analyzeStandaloneVoiceDirection(text);
+        const analysis = await analyzeStandaloneVoiceDirection(text, createKeyedAi(req));
         if (autoDetect || !selectedVoice || voiceName === 'auto') {
           selectedVoice = analysis.voiceName;
         }
@@ -1147,7 +1195,12 @@ ${script.trim()}
         detectedStyleSummary = analysis.summary;
       }
 
-      const audio = await generateVoiceoverResilient(text.trim(), selectedVoice, resolvedStyle);
+      const audio = await generateVoiceoverResilient(
+        createKeyedV1betaAi(req),
+        text.trim(),
+        selectedVoice,
+        resolvedStyle,
+      );
       res.json({
         ...audio,
         detectedVoice: selectedVoice,

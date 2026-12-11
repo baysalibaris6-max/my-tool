@@ -7,20 +7,24 @@
 
 ## Brand personality & voice
 
-- Not yet observed; product name suggests a clean, creative-tool identity.
+- UI uses a **dark amber** theme (observed while building the settings modal).
 
 ## Visual design & UX direction
 
-- Not yet observed (only ran/build verification this turn).
+- App has a top bar/header with action buttons; settings entry point lives there as an icon-button ("Add API Key"), which becomes a plain "Settings" button once a key is saved.
+- Modal pattern: paste field with show/hide toggle, save, "Test Key" verification, and "Remove" actions; matches the dark amber theme.
 
 ## Decisions, constraints & rationale
 
-- Project files live in a **subfolder** rather than repo root — initial install/setup must account for this.
-- Pinned **esbuild** version conflicted with Vite; updated esbuild to a compatible version to resolve.
-- Server is an **Express app with Vite middleware**; the dev server starts automatically in the preview (no manual launch needed).
-- Verified: dependency install, compile with no errors, and clean production build.
+- **Gemini key is stored client-side only** (browser local storage) and sent per-request via a header to AI endpoints; never persisted in a database or on the server. Chosen for zero server-side secret storage.
+- Added a server `/api/verify-key` endpoint for the "Test Key" flow; server accepts the key header and threads a keyed client through text and speech helpers.
+- Consequence accepted: clearing browser data or switching devices requires re-entering the key.
+- Project files live in a **subfolder** rather than repo root — setup must account for this.
+- Pinned **esbuild** conflicted with Vite; updated esbuild to a compatible version.
+- Server is an **Express app with Vite middleware**; dev server starts automatically in the preview.
+- Verified: dependency install, type check, and clean production build.
 
 ## Open questions & assumptions
 
-- AI features (script drafting, storyboarding, voiceover generation) depend on a **Gemini API key**, which must be added via the app's secret settings if missing/invalid — keep keys only in secure storage, never in code or memory.
-- Not yet seen: UI design details, target export formats/lengths, whether users persist projects between sessions.
+- Key must be supplied via the in-app settings modal (never in code or memory); assume per-user keys, no server-side fallback.
+- Not yet seen: export formats/lengths, whether users persist projects between sessions, broader design system beyond dark amber.
