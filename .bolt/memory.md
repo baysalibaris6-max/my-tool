@@ -11,14 +11,15 @@
 
 ## Visual design & UX direction
 
-- App has a top bar/header with action buttons; settings entry point lives there as an icon-button ("Add API Key"), which becomes a plain "Settings" button once a key is saved.
+- Top bar/header with action buttons; settings entry point lives there as a prominent amber "Add API Key" button (becomes plain "Settings" once a key is saved), positioned near the "Create 1-Min Video" CTA.
+- Lesson learned: avoid hiding button text labels at narrower widths — a previously hidden label made the key icon easy to miss; labels now stay visible, and nav links collapse instead.
 - Modal pattern: paste field with show/hide toggle, save, "Test Key" verification, and "Remove" actions; matches the dark amber theme.
 
 ## Decisions, constraints & rationale
 
-- **Gemini key is stored client-side only** (browser local storage) and sent per-request via a header to AI endpoints; never persisted in a database or on the server. Chosen for zero server-side secret storage.
-- Added a server `/api/verify-key` endpoint for the "Test Key" flow; server accepts the key header and threads a keyed client through text and speech helpers.
-- Consequence accepted: clearing browser data or switching devices requires re-entering the key.
+- **Gemini key is stored client-side only** (browser local storage) and sent per-request via a header to AI endpoints; never persisted in a database or on the server. Chosen for zero server-side secret storage. Never hardcode keys in code or memory; per-user keys only, no server-side fallback.
+- Server `/api/verify-key` endpoint supports the "Test Key" flow; server threads a keyed client through text and speech helpers.
+- Accepted consequence: clearing browser data or switching devices requires re-entering the key.
 - Project files live in a **subfolder** rather than repo root — setup must account for this.
 - Pinned **esbuild** conflicted with Vite; updated esbuild to a compatible version.
 - Server is an **Express app with Vite middleware**; dev server starts automatically in the preview.
@@ -26,5 +27,4 @@
 
 ## Open questions & assumptions
 
-- Key must be supplied via the in-app settings modal (never in code or memory); assume per-user keys, no server-side fallback.
 - Not yet seen: export formats/lengths, whether users persist projects between sessions, broader design system beyond dark amber.

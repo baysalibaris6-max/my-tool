@@ -561,7 +561,7 @@ export default function App() {
               }`}
             >
               <KeyRound className="w-4 h-4" />
-              <span className="hidden sm:inline">{hasApiKey ? 'Settings' : 'Add API Key'}</span>
+              <span>{hasApiKey ? 'Settings' : 'Add API Key'}</span>
             </button>
             {project ? (
               <button
